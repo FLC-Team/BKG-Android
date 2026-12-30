@@ -27,7 +27,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Exercise the same four destinations in a narrow phone, a compact rail and an expanded
+/** Exercise the actual main destinations in a narrow phone, a compact rail and an expanded
  * rail. The substitute content has no subscriptions to the actual library or media.
  */
 @RunWith(AndroidJUnit4::class)
@@ -54,15 +54,19 @@ class MainNavigationDeviceTest {
                 root = LocalView.current as RootForTest
                 if (dialog) androidx.compose.ui.window.Dialog({ dialog = false }) { Text("暂时离开") }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    px = minOf(constraints.maxWidth / 250f, constraints.maxHeight / 500f)
+                    px = minOf(constraints.maxWidth / 250f, constraints.maxHeight / 600f)
                     CompositionLocalProvider(LocalDensity provides Density(px, 1.8f),
                         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                         LocalWindowMotion provides motion) {
                         MaterialTheme {
                             Column {
-                                Box(Modifier.width(if (!rail) 240.dp else if (expanded) 168.dp else 60.dp)
+                                val choose: (Int) -> Unit = { calls.add(it); selected = it }
+                                Box(Modifier.width(240.dp).heightIn(max = 520.dp)
                                     .onGloballyPositioned { bounds = it.boundsInRoot() }) {
-                                    MainNavigation(selected, rail, expanded) { calls.add(it); selected = it }
+                                    if (rail) TabletRail(expanded, { expanded = it }, 8.dp, selected, choose,
+                                        RailProfileTarget.Mine, RailLibrary(null, null, false, false, emptyList(), emptyList()),
+                                        {}, {}, {}, {}, {}, {})
+                                    else MainNavigation(selected, choose)
                                 }
                                 val id = selected ?: 4
                                 DestinationPage(id, Modifier.size(120.dp, 48.dp), true) {
@@ -84,12 +88,13 @@ class MainNavigationDeviceTest {
         }
         fun current(index: Int?): Boolean {
             val buttons = tabs()
-            val expected = if (rail) listOf("首页", "音乐", "我的") else listOf("首页", "我的")
+            val expected = if (rail) listOf("主页", "我的音乐", "我的") else listOf("首页", "我的")
             val routes = if (rail) listOf(0, 2, 3) else listOf(0, 3)
             val selectedRoute = if (!rail && index == 2) 3 else index
             return buttons.size == expected.size && live == setOf(index ?: 4) && buttons.withIndex().all { (i, button) ->
                 val box = button.boundsInRoot
-                button.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == expected[i] &&
+                (button.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text
+                    ?: button.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()) == expected[i] &&
                     button.config.getOrNull(SemanticsProperties.Selected) == (routes[i] == selectedRoute) &&
                     box.width >= 48 * px - 1 && box.height >= 48 * px - 1 &&
                     box.left >= bounds.left - 1 && box.right <= bounds.right + 1
@@ -150,6 +155,23 @@ class MainNavigationDeviceTest {
                 await("Accessibility selection") { current(2) && calls == listOf(3, 2) }
                 scenario.onActivity { expanded = true; rtl = false; motion = false }
                 await("Expanded rail") { current(2) && tabs().last().boundsInRoot.width > 155 * px }
+                scenario.onActivity { assertTrue(tabs().first().config[SemanticsActions.RequestFocus].action!!.invoke()) }
+                await("Rail keyboard focus") { tabs().first().config.getOrNull(SemanticsProperties.Focused) == true }
+                scenario.onActivity {
+                    checkNotNull(root).sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(
+                        KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+                    dialog = true
+                }
+                await("Dialog above rail") { window?.hasWindowFocus() == false }
+                scenario.onActivity { dialog = false }
+                await("Rail regained focus") { window?.hasWindowFocus() == true }
+                scenario.onActivity {
+                    checkNotNull(root).sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(
+                        KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+                    assertEquals(listOf(3, 2), calls)
+                    press(KeyEvent.KEYCODE_ENTER)
+                }
+                await("Rail activates on a new press only") { current(0) && calls == listOf(3, 2, 0) }
             }
         } finally {
             monitor.removeLifecycleCallback(listener)

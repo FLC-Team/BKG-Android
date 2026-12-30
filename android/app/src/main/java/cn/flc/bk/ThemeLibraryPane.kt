@@ -79,6 +79,7 @@ internal fun ThemeLibraryDialog(
     }
     PaneAlertDialog(
         onDismissRequest = ::back,
+        warning = target != null,
         title = {
             Text(if (target == null) "个人主题库 · ${choice.personalThemes.size}/$THEME_LIMIT" else "移除个人主题")
         },
@@ -96,7 +97,7 @@ internal fun ThemeLibraryDialog(
         confirmButton = {
             if (target == null) TextButton(::back, enabled = !busy) { Text("关闭") }
             else TextButton({ save(choice.removeTheme(target)) }, enabled = !busy) {
-                Text("确认移除", color = MaterialTheme.colorScheme.error)
+                Text("确认移除")
             }
         },
         dismissButton = { if (target != null) TextButton(::back, enabled = !busy) { Text("取消") } }

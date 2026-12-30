@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -63,7 +64,7 @@ internal class MenuAction(
 /** A dismissal takes effect before its animation. A retained accessibility callback or
  * a second finger cannot execute a command from a closing or already replaced window.
  */
-private class SheetSession {
+internal class SheetSession {
     var closed by mutableStateOf(false)
         private set
 
@@ -74,7 +75,7 @@ private class SheetSession {
     }
 }
 
-private val LocalSheet = staticCompositionLocalOf<SheetSession> { error("Menu item outside ActionSheet") }
+internal val LocalSheet = staticCompositionLocalOf<SheetSession> { error("Menu item outside ActionSheet") }
 
 internal const val SHEET_DIM = .36f
 
@@ -130,24 +131,25 @@ private fun SheetWindow(folded: Boolean, opacity: () -> Float) {
     }
 }
 
-/** A separate, focusable window keeps player shortcuts and list gestures behind the menu.
- * The grip and content share the same pull, after any inner scrolling is exhausted.
+/** Menus own a one-shot action. Editors and multi-step prompts instead ask their owner
+ * to dismiss synchronously: the owner can refuse, show a warning or return to a previous step.
  */
 @Composable
-internal fun ActionSheet(
-    title: String, dismiss: () -> Unit, song: Track? = null,
-    content: @Composable ColumnScope.() -> Unit
+internal fun ModalSheet(
+    onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(),
+    widthLimit: Dp = 560.dp, title: String? = null, session: SheetSession? = null,
+    bottomOverlap: (@Composable () -> Dp)? = null,
+    content: @Composable ColumnScope.(cancel: () -> Unit) -> Unit
 ) {
     val pane = LocalDialogPane.current
-    val duration = if (LocalWindowMotion.current && LocalPlayerMotion.current)
+    val duration = if (LocalWindowMotion.current && LocalPlayerMotion.current && pane == null)
         LocalDesktopStyle.current.transitionMs ?: 235 else 0
-    val close by rememberUpdatedState(dismiss)
+    val close by rememberUpdatedState(onDismissRequest)
     val scope = rememberCoroutineScope()
     val slide = remember { Animatable(if (duration > 0) 1f else 0f) }
-    val session = remember { SheetSession() }
-    DisposableEffect(session) { onDispose { session.take() } }
     val cancel: () -> Unit = {
-        if (session.take()) {
+        if (session == null) close()
+        else if (session.take()) {
             if (duration == 0) close() else scope.launch {
                 slide.animateTo(1f, tween(165))
                 close()
@@ -155,77 +157,112 @@ internal fun ActionSheet(
         }
     }
     LaunchedEffect(duration) {
-        if (!session.closed) slide.animateTo(0f, tween(duration))
+        if (session?.closed != true) slide.animateTo(0f, tween(duration))
     }
-    val fitWindow = pane != null || Build.VERSION.SDK_INT < 30
-    PaneDialog(cancel, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = fitWindow)) {
+    val fitWindow = (pane != null || Build.VERSION.SDK_INT < 30) && properties.decorFitsSystemWindows
+    val window = DialogProperties(
+        dismissOnBackPress = properties.dismissOnBackPress,
+        dismissOnClickOutside = properties.dismissOnClickOutside,
+        securePolicy = properties.securePolicy, usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = fitWindow
+    )
+    PaneDialog(cancel, window) {
         val c = MaterialTheme.colorScheme
         val safe = if (fitWindow) WindowInsets(0) else WindowInsets.safeDrawing
-        val short = shortSheet()
+        val bottom = safe.only(WindowInsetsSides.Bottom).union(WindowInsets(bottom = bottomOverlap?.invoke() ?: 0.dp))
         var drag by remember { mutableFloatStateOf(0f) }
         var extent by remember { mutableIntStateOf(1) }
         var springBack by remember { mutableStateOf<Job?>(null) }
-        SheetWindow(pane != null) { 1f - slide.value - drag / extent }
+        SheetWindow(fitWindow || pane != null) { 1f - slide.value - drag / extent }
         val focus = remember { FocusRequester() }
-        LaunchedEffect(focus) { focus.requestFocus() }
+        // A search field may request focus itself. Only menus need an initial shortcut target.
+        if (session != null) LaunchedEffect(focus) { focus.requestFocus() }
+        val canPull = session?.closed != true && window.dismissOnClickOutside && window.dismissOnBackPress
         Box(Modifier.fillMaxSize().onPreviewKeyEvent {
             if (it.key != Key.Escape) false else {
-                if (it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled) cancel()
+                if (window.dismissOnBackPress && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled) cancel()
                 true
             }
         }.focusRequester(focus).focusTarget(), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { cancel() } })
+            if (window.dismissOnClickOutside) Box(Modifier.matchParentSize().pointerInput(Unit) {
+                detectTapGestures { cancel() }
+            })
             val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             Surface(modifier = Modifier.windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-                .padding(top = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
+                .padding(top = if (pane == null) 12.dp else 0.dp).widthIn(max = widthLimit).fillMaxWidth()
                 .onSizeChanged { extent = it.height.coerceAtLeast(1) }
                 .graphicsLayer { translationY = size.height * slide.value + drag }
-                .pullDismiss(!session.closed, moved = {
+                .pullDismiss(canPull, moved = {
                     springBack?.cancel()
                     if (duration > 0) drag = it
                 }, release = { done ->
                     if (done) cancel()
-                    else if (duration == 0) drag = 0f
-                    else springBack = scope.launch { animate(drag, 0f, animationSpec = tween(155)) { v, _ -> drag = v } }
+                    if (!done || session == null) {
+                        if (duration == 0) drag = 0f
+                        else springBack = scope.launch { animate(drag, 0f, animationSpec = tween(155)) { v, _ -> drag = v } }
+                    }
                 })
-                .semantics { paneTitle = title; dismiss { cancel(); true } },
-                shape = shape, color = Color.Transparent, contentColor = c.onSurface) {
-                Column(Modifier.sheetBackground()
-                    .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom))) {
-                    Box(Modifier.fillMaxWidth().height(30.dp)
+                .semantics {
+                    if (title != null) paneTitle = title
+                    if (window.dismissOnBackPress) dismiss { cancel(); true }
+                }, shape = shape, color = Color.Transparent, contentColor = c.onSurface) {
+                Column(Modifier.sheetBackground().windowInsetsPadding(bottom)) {
+                    Box(Modifier.fillMaxWidth().height(if (shortSheet()) 22.dp else 30.dp)
                         .scrollable(rememberScrollableState { 0f }, Orientation.Vertical,
-                            enabled = !session.closed), contentAlignment = Alignment.Center) {
+                            enabled = canPull), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(40.dp, 4.dp).background(c.onSurface.copy(.34f), CircleShape))
                     }
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, bottom = if (short) 10.dp else 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 14.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (song != null) {
-                                Cover(song, Modifier.size(50.dp))
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(song?.title?.ifBlank { null } ?: title, Modifier.semantics { heading() },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (song != null) {
-                                    val byline = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · ")
-                                    Text(byline.ifBlank { title }, color = c.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            IconButton(cancel, Modifier.playerButtonKeys(!session.closed, cancel)) {
-                                Box(Modifier.size(30.dp).background(c.onSurface.copy(.075f), CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    PageIcon(Icons.Default.Close, "关闭菜单")
-                                }
-                            }
-                        }
-                        CompositionLocalProvider(LocalSheet provides session) { content() }
-                    }
+                    content(cancel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SheetCloseButton(cancel: () -> Unit, description: String, enabled: Boolean = true) {
+    IconButton(cancel, Modifier.playerButtonKeys(enabled, cancel), enabled = enabled) {
+        Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.onSurface.copy(.075f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            PageIcon(Icons.Default.Close, description)
+        }
+    }
+}
+
+/** Commands and their dismissal animation share a single session, including during a pull. */
+@Composable
+internal fun ActionSheet(
+    title: String, dismiss: () -> Unit, song: Track? = null,
+    songSubtitle: String? = null, headerLines: Int = 1,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val session = remember { SheetSession() }
+    DisposableEffect(session) { onDispose { session.take() } }
+    ModalSheet(dismiss, title = title, session = session) { cancel ->
+        val c = MaterialTheme.colorScheme
+        val short = shortSheet()
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = if (short) 10.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (song != null) {
+                    Cover(song, Modifier.size(50.dp))
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(song?.title?.ifBlank { null } ?: title, Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = headerLines, overflow = TextOverflow.Ellipsis)
+                    if (song != null) {
+                        val byline = songSubtitle ?: listOf(song.artist, song.album)
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        Text(byline.ifBlank { title }, color = c.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall, maxLines = headerLines, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                SheetCloseButton(cancel, "关闭菜单", !session.closed)
+            }
+            CompositionLocalProvider(LocalSheet provides session) { content() }
         }
     }
 }
@@ -237,12 +274,17 @@ internal fun MenuSection(title: String) {
 }
 
 @Composable
-internal fun MenuCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun Modifier.sheetCard(): Modifier {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape)
+    return clip(shape)
         .background(if (c.surfaceContainer.luminance() < .45f) Color.White.copy(.075f) else Color.White.copy(.78f))
-        .border(1.dp, c.onSurface.copy(.045f), shape).padding(5.dp), content = content)
+        .border(1.dp, c.onSurface.copy(.045f), shape)
+}
+
+@Composable
+internal fun MenuCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().sheetCard().padding(5.dp), content = content)
 }
 
 @Composable

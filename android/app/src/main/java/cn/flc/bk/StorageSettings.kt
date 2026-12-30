@@ -160,6 +160,7 @@ internal fun StorageSettings(model: BrowseModel) {
     }
     PaneAlertDialog(
         onDismissRequest = ::close,
+        warning = chosen != null,
         title = { Text(if (chosen == null) "离线歌单快照" else "确认移除快照？") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -194,7 +195,7 @@ internal fun StorageSettings(model: BrowseModel) {
                     selection = removable
                 }, enabled = reason == null) { Text("清理 ${removable.size} 个快照") }
             } else TextButton({ confirm(chosen) }, enabled = !busy && reason == null) {
-                Text("确认移除", color = if (busy || reason != null) LocalContentColor.current else MaterialTheme.colorScheme.error)
+                Text("确认移除")
             }
         }
     )

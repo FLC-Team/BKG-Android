@@ -158,6 +158,7 @@ internal fun SearchPanel(model: BrowseModel, back: () -> Unit, positions: List<S
     }
     if (clear) PaneAlertDialog(
         onDismissRequest = { clear = false },
+        scrollBody = true, warning = true,
         title = { Text("清空搜索历史？") },
         text = { Text(if (model.signedIn) "仅删除这台设备上当前账号的搜索记录。" else "仅删除这台设备上的访客搜索记录。") },
         confirmButton = { TextButton({ clear = false; model.clearHistory() }) { Text("清空") } },

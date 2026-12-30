@@ -342,6 +342,7 @@ private fun LyricLibraryContent(state: LibrarySession, onDismiss: () -> Unit) {
     }
     PaneAlertDialog(
         onDismissRequest = ::back,
+        warning = state.discard || removing != null,
         title = {
             Text(when {
                 state.discard -> "放弃未保存的修改？"

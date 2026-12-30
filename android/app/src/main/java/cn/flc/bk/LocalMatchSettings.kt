@@ -85,6 +85,7 @@ internal fun LocalIndexButton(control: LocalIndexControl, count: Int, scanning: 
     }
     if (open) PaneAlertDialog(
         onDismissRequest = { open = false; confirmClear = false },
+        warning = confirmClear,
         title = { Text(if (confirmClear) "清除本机匹配？" else "优先播放本机文件") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {

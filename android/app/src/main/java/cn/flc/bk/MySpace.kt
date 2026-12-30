@@ -40,7 +40,7 @@ internal enum class SettingsGroup(val title: String, val summary: String, val ic
     Storage("存储与隐私", "搜索历史、离线歌单与封面", SettingsIcons.privacy,
         SettingsArea.Privacy, SettingsArea.Snapshot, SettingsArea.Artwork),
     Transfer("备份与诊断", "迁移偏好与导出诊断", SettingsIcons.backup, SettingsArea.Backup),
-    About("关于", "版本与开源许可", SettingsIcons.about, SettingsArea.About)
+    About("关于", "检查更新与开源许可", SettingsIcons.about, SettingsArea.Update, SettingsArea.About)
 }
 
 internal val SettingsArea.group: SettingsGroup get() = SettingsGroup.entries.single { this in it.controls }

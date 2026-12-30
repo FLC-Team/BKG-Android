@@ -62,6 +62,7 @@ internal fun ExitPlaybackButton(afterExit: () -> Unit) {
     if (confirming) {
         PaneAlertDialog(
             onDismissRequest = { confirming = false },
+            scrollBody = true, warning = true,
             title = { Text("退出播放？") },
             text = {
                 Text("停止后台播放，关闭媒体通知和悬浮歌词。保留已确认的队列和进度，下次点播放即可继续。")

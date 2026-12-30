@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -363,6 +366,56 @@ internal fun AccountAvatar(model: BrowseModel, modifier: Modifier) {
     AsyncImage(request, null, modifier.clip(CircleShape))
 }
 
+/** Keep the menu tied to its original login. The shared editor and logout prompt
+ * replace the sheet, so backing out cannot activate another account action.
+ */
+@Composable
+internal fun RailAccountMenu(
+    model: BrowseModel, dismiss: () -> Unit, profile: () -> Unit, settings: () -> Unit
+) {
+    val target = remember { model.session }
+    val login by Account.login.collectAsStateWithLifecycle()
+    if (target == null || model.session !== target || login?.client !== target) {
+        LaunchedEffect(Unit) { dismiss() }
+        return
+    }
+    var logout by remember { mutableStateOf(false) }
+    if (logout) {
+        LogoutDialog(target, dismiss)
+        return
+    }
+    fun current() = Account.client === target && Catalog.active.value?.login?.client === target
+    fun open(action: () -> Unit) {
+        dismiss()
+        if (current()) action()
+    }
+    val actions = model.actions
+    ActionSheet("账号", dismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AccountAvatar(model, Modifier.size(44.dp))
+            Text((actions?.profile?.nickname ?: model.profile?.nickname).orEmpty().ifBlank { "已登录" },
+                style = MaterialTheme.typography.titleMedium, maxLines = 2)
+        }
+        MenuGrid(buildList {
+            if (actions != null && !model.disconnected) {
+                val label = if (actions.pendingProfile == null) "编辑资料" else "核对上次资料修改"
+                add(MenuAction(label, MenuIcons.edit, enabled = !actions.busy && !actions.editing) {
+                    open {
+                        if (actions.busy || actions.editing || model.disconnected) return@open
+                        actions.editing = true
+                        model.accountAction { loadProfile() }
+                    }
+                })
+            }
+            add(MenuAction(SettingsGroup.Profile.title, SettingsGroup.Profile.icon) { open(profile) })
+            add(MenuAction("设置", Icons.Default.Settings) { open(settings) })
+        })
+        MenuRow(MenuAction("退出登录", Icons.AutoMirrored.Filled.ExitToApp, destructive = true) {
+            if (current()) logout = true else dismiss()
+        })
+    }
+}
+
 @Composable
 fun AccountSection(model: BrowseModel) {
     val profile = model.profile
@@ -393,13 +446,18 @@ fun AccountSection(model: BrowseModel) {
         }
         AccountOptions(model)
     }
-    logout?.let { target ->
-        PaneAlertDialog(
-            onDismissRequest = { logout = null },
-            title = { Text("退出酷狗账号？") },
-            text = { Text("清除本机登录凭证，保留本地音乐和外观。") },
-            confirmButton = { TextButton({ Account.remove(target); logout = null }) { Text("退出登录") } },
-            dismissButton = { TextButton({ logout = null }) { Text("取消") } }
-        )
-    }
+    logout?.let { target -> LogoutDialog(target) { logout = null } }
+}
+
+/** Account.remove rechecks this exact client under the account lock. */
+@Composable
+private fun LogoutDialog(target: BkClient, dismiss: () -> Unit) {
+    PaneAlertDialog(
+        onDismissRequest = dismiss,
+        scrollBody = true, warning = true,
+        title = { Text("退出酷狗账号？") },
+        text = { Text("清除本机登录凭证，保留本地音乐和外观。") },
+        confirmButton = { TextButton({ Account.remove(target); dismiss() }) { Text("退出登录") } },
+        dismissButton = { TextButton(dismiss) { Text("取消") } }
+    )
 }

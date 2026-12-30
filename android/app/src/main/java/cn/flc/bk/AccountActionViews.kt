@@ -80,6 +80,7 @@ internal fun AccountActionDialogs(model: BrowseModel) {
         val verb = if (choice.follow) "关注" else "取消关注"
         PaneAlertDialog(
             onDismissRequest = { actions.pendingArtist = null },
+            scrollBody = true,
             title = { Text("$verb ${choice.artist.title}？") },
             text = { Text("这会更新当前酷狗账号的关注列表。") },
             confirmButton = {
@@ -164,6 +165,7 @@ private fun ProfileEditor(model: BrowseModel, actions: AccountActions) {
     )
     if (confirmDiscard) PaneAlertDialog(
         onDismissRequest = { confirmDiscard = false },
+        warning = true,
         title = { Text("放弃未保存的修改？") },
         confirmButton = { TextButton(actions::discard) { Text("放弃修改") } },
         dismissButton = { TextButton({ confirmDiscard = false }) { Text("继续编辑") } }

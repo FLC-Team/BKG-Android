@@ -64,6 +64,7 @@ internal enum class SettingsArea(val title: String, private val labels: String) 
     Snapshot("离线歌单快照", "存储管理 · 清理列表"),
     Artwork("离线封面", "缓存 · 清理封面 · 存储 · 保存新封面 · 缓存上限 · 容量"),
     Backup("备份与诊断", "导出偏好 · 导入偏好 · 导入 PC 设置 · 电脑迁移 · 导出诊断"),
+    Update("检查更新", "关于 · 应用更新 · 更新渠道 · 正式版 · 测试版 · 自动检查更新 · 自动下载更新包 · 安装更新 · 更新加速源 · 镜像 · GitHub · APK"),
     About("关于 BetterKuGou", "Android 版本 · 版权声明与开源许可");
 
     fun description(signedIn: Boolean, sdk: Int) = when (this) {
@@ -174,6 +175,11 @@ private fun searchBottomPadding(host: View, hostInsets: WindowInsets): PaddingVa
     return PaddingValues(bottom = with(density) { overlap.toDp() })
 }
 
+internal enum class RailProfileTarget { Mine, Account, Settings }
+
+/** Each tap is a separate request, even when returning to the same menu from a child page. */
+internal class RailProfileRequest(val target: RailProfileTarget)
+
 /** One active group at a time. A search result has its own scroll state, so searching
  * repeatedly never loses the original menu or the user's position inside a group.
  */
@@ -184,15 +190,31 @@ internal fun SettingsList(
     menuPosition: LazyListState = rememberLazyListState(),
     onSettingsVisible: (Boolean) -> Unit = {},
     sky: Boolean = false, avatar: @Composable () -> Unit = {}, value: (SettingsGroup) -> String? = { null },
+    railRequest: RailProfileRequest? = null, onRailTarget: (RailProfileTarget) -> Unit = {},
     content: @Composable (SettingsArea) -> Unit
 ) {
+    // Reset on a new tap only. Clearing the request preserves internal navigation, and
+    // activity recreation restores the saved subpage without replaying an old tap.
+    var applied by remember { mutableStateOf(railRequest) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var section by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    var menuOpen by rememberSaveable { mutableStateOf(railRequest?.target == RailProfileTarget.Settings) }
+    var section by rememberSaveable {
+        mutableStateOf(SettingsGroup.Profile.takeIf { railRequest?.target == RailProfileTarget.Account })
+    }
     var jump by rememberSaveable { mutableStateOf<SettingsArea?>(null) }
+    // Back handlers and animated outgoing pages retain references to these states.
+    // Update them in place so a prior handler never writes into a detached subpage.
+    if (railRequest != null && railRequest !== applied) {
+        applied = railRequest
+        searching = false
+        menuOpen = railRequest.target == RailProfileTarget.Settings
+        section = SettingsGroup.Profile.takeIf { railRequest.target == RailProfileTarget.Account }
+        jump = null
+        if (menuOpen) SideEffect { menuPosition.requestScrollToItem(0) }
+    }
     // Keep both scroll owners in stable slots while the destination changes inside the themed pane.
-    val normal = rememberSaveable(section, saver = LazyListState.Saver) { LazyListState() }
-    val result = rememberSaveable(jump, saver = LazyListState.Saver) {
+    val normal = rememberSaveable(applied, section, saver = LazyListState.Saver) { LazyListState() }
+    val result = rememberSaveable(applied, jump, saver = LazyListState.Saver) {
         LazyListState(jump?.let { it.group.controls.indexOf(it) } ?: 0)
     }
     fun restore() {
@@ -214,6 +236,12 @@ internal fun SettingsList(
         val target = jump
         val group = target?.group ?: section
         val root = !menuOpen && group == null
+        val railTarget = when {
+            root -> RailProfileTarget.Mine
+            !menuOpen && target == null && group == SettingsGroup.Profile -> RailProfileTarget.Account
+            else -> RailProfileTarget.Settings
+        }
+        LaunchedEffect(applied, railTarget) { onRailTarget(railTarget) }
         val list = if (target == null) normal else result
         // Release the phone navigation bar even when the entire account pane leaves composition.
         if (!root) DisposableEffect(onSettingsVisible) {

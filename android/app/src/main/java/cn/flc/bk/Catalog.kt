@@ -21,6 +21,10 @@ import uniffi.bk_core.Playback as ApiPlayback
 import uniffi.bk_core.Track as ApiTrack
 
 class BKApplication : Application() {
+    internal val updates by lazy {
+        createAppUpdates(this, Catalog.prefs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    }
+
     override fun onCreate() {
         super.onCreate()
         Playback.initialize(this, Catalog::resolve)

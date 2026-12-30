@@ -256,6 +256,7 @@ internal fun ArtworkCacheSettings(model: BrowseModel) {
     val selected = preview ?: return
     PaneAlertDialog(
         onDismissRequest = { if (!busy) preview = null },
+        scrollBody = true, warning = true,
         title = { Text("清理离线封面？") },
         text = {
             Column {

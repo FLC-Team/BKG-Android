@@ -383,7 +383,7 @@ class BrowseModel(app: Application) : AndroidViewModel(app) {
                 val credit = song.performers().singleOrNull()
                 if (credit != null && safeId(credit.id) && song.canOpenCatalogue()) {
                     open(Sheet(Kind.ARTIST, CollectionInfo(credit.id, credit.name, "")))
-                } else songInfo = song
+                } else information = SongDetails(song, fromArtist = true)
             }
         }
     }
@@ -622,7 +622,7 @@ class BrowseModel(app: Application) : AndroidViewModel(app) {
     internal val navigationDepth get() = visits.navigationDepth
     val sheet get() = catalogPage?.sheet
     /** Keep the pending lookup with its dialog across rotation. Never restore it into another visit. */
-    internal class SongDetails(val song: Track, initial: String = "") {
+    internal class SongDetails(val song: Track, initial: String = "", val fromArtist: Boolean = false) {
         var artistName by mutableStateOf(initial)
     }
     internal var information by mutableStateOf<SongDetails?>(null)
@@ -910,7 +910,7 @@ class BrowseModel(app: Application) : AndroidViewModel(app) {
             Kind.ARTIST -> {
                 if (links.artistLabel == null) return
                 if (links.artist == null) {
-                    songInfo = song
+                    information = SongDetails(song, fromArtist = true)
                     return
                 }
                 links.artist
@@ -937,7 +937,7 @@ class BrowseModel(app: Application) : AndroidViewModel(app) {
         } else if (song != live.current) return false
         if (artist !in song.playerArtists()) return false
         if (artist.id.isEmpty()) {
-            information = SongDetails(song, artist.name)
+            information = SongDetails(song, artist.name, fromArtist = true)
             return false
         }
         if (!safeId(artist.id)) return false
@@ -946,7 +946,7 @@ class BrowseModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal suspend fun findArtist(name: String): List<CollectionInfo> {
-        check(name.isNotBlank() && name.length <= 256) { "歌手名称无效" }
+        check(name.publicMediaLabel() != null && name.length <= 256) { "歌手名称无效" }
         return matchingArtists(name, request { searchArtists(name, 1, 30).items })
     }
 

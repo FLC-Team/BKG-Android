@@ -199,16 +199,19 @@ internal fun TextButton(
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit
-) = RippleButton(modifier, ButtonDefaults.textShape) { target, source, slot ->
-    androidx.compose.material3.TextButton(onClick, target, enabled, colors = colors,
-        contentPadding = contentPadding, interactionSource = source) { slot { content() } }
+) {
+    val action = LocalPromptButton.current
+    RippleButton(modifier.then(action?.modifier ?: Modifier), ButtonDefaults.textShape) { target, source, slot ->
+        androidx.compose.material3.TextButton(onClick, target, enabled, colors = action?.colors ?: colors,
+            contentPadding = contentPadding, interactionSource = source) { slot { content() } }
+    }
 }
 
 @Composable
 internal fun Button(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit
-) = RippleButton(modifier, ButtonDefaults.shape) { target, source, slot ->
+) = RippleButton(modifier.then(LocalPromptButton.current?.modifier ?: Modifier), ButtonDefaults.shape) { target, source, slot ->
     androidx.compose.material3.Button(onClick, target, enabled, contentPadding = contentPadding,
         interactionSource = source) { slot { content() } }
 }

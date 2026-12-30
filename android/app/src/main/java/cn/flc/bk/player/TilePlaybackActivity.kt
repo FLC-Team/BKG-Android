@@ -9,16 +9,38 @@ import android.os.SystemClock
 import android.service.quicksettings.TileService
 import android.util.Log
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import cn.flc.bk.AppPalette
+import cn.flc.bk.AppearanceChoice
+import cn.flc.bk.MenuIcons
+import cn.flc.bk.PageIcon
+import cn.flc.bk.readAppearance
+import cn.flc.bk.sheetBackground
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Some Android 15 builds allow a tile to start a media service but deny its
@@ -58,7 +80,7 @@ class TilePlaybackActivity : ComponentActivity() {
         }
     }
 
-    private lateinit var label: TextView
+    private var message by mutableStateOf("正在继续播放…")
     private var consumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,14 +89,6 @@ class TilePlaybackActivity : ComponentActivity() {
         window.setGravity(Gravity.BOTTOM)
         val unit = resources.displayMetrics.density
         window.attributes = window.attributes.apply { y = (48 * unit).toInt() }
-        label = TextView(this).apply {
-            val padding = (18 * unit).toInt()
-            setPadding(padding, padding, padding, padding)
-            gravity = Gravity.CENTER
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            text = "BetterKuGou · 正在继续播放…"
-        }
-        setContentView(label)
     }
 
     override fun onResume() {
@@ -89,14 +103,40 @@ class TilePlaybackActivity : ComponentActivity() {
             val result = withTimeoutOrNull(1_500) {
                 Playback.state.first { it.playing || it.loadStage == PlaybackLoadStage.WAITING_FOR_NETWORK }
             }
-            label.text = when {
-                result?.playing == true -> "BetterKuGou · 已继续播放"
-                result != null -> "BetterKuGou · 等待网络"
-                Playback.state.value.playWhenReady -> "BetterKuGou · 正在加载"
-                else -> "BetterKuGou · 未恢复播放"
+            message = when {
+                result?.playing == true -> "已继续播放"
+                result != null -> "等待网络"
+                Playback.state.value.playWhenReady -> "正在加载"
+                else -> "未恢复播放"
             }
             delay(850)
             finish()
         }
+        // Consume the click before composing. This short-lived window needs no cover or wallpaper.
+        setContent {
+            val choice by produceState(AppearanceChoice()) {
+                value = withContext(Dispatchers.IO) { readAppearance() }
+            }
+            val dark = isSystemInDarkTheme()
+            val colors = remember(choice, dark) { choice.resolved(dark) }
+            AppPalette(colors, 1f) { TilePlaybackStatus(message) }
+        }
+    }
+}
+
+/** A passive live announcement. Keep the underlying app visible as playback resumes. */
+@Composable
+internal fun TilePlaybackStatus(message: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp)
+        .shadow(6.dp, RoundedCornerShape(26.dp)).sheetBackground()
+        .padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+            PageIcon(MenuIcons.music, null, tint = colors.onPrimary)
+        }
+        Text("BetterKuGou · $message", Modifier.weight(1f, fill = false)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
     }
 }

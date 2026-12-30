@@ -92,7 +92,7 @@ class PlayerSearchNavigationDeviceTest {
     }
 
     private suspend fun browser() = await("return to music") {
-        (any { it.selected("音乐") } || any { it.selected("我的") } && any { it.has("返回我的") }) &&
+        (any { it.selected("我的音乐") } || any { it.selected("我的") } && any { it.has("返回我的") }) &&
             any { it.selected("本地") } && noPlayerOverlay() && button("展开播放器") != null &&
             none { it.has("搜索歌曲、歌手、专辑、歌单或歌词") }
     }
@@ -243,8 +243,10 @@ class PlayerSearchNavigationDeviceTest {
                 lateinit var activity: MainActivity
                 scenario.onActivity { activity = it }
                 runBlocking(Dispatchers.Main) {
-                    val main = await("music navigation") { any { it.tab("我的") } }
-                    val rail = main.singleOrNull { it.tab("音乐") }
+                    val main = await("music navigation") {
+                        any { it.tab("我的音乐") } || any { it.tab("首页") } && any { it.tab("我的") }
+                    }
+                    val rail = main.singleOrNull { it.tab("我的音乐") }
                     if (rail != null) rail.click() else {
                         main.single { it.tab("我的") }.click()
                         val profile = await("music button") { button("我的音乐") != null }

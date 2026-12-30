@@ -102,12 +102,15 @@ class StartupNavigationDeviceTest {
     private fun SemanticsNode.hasText(label: String) =
         config.getOrNull(SemanticsProperties.Text)?.any { it.text.removeSuffix(".") == label } == true
 
+    private fun SemanticsNode.navigationLabel(label: String) =
+        hasText(label) || config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+
     private fun SemanticsNode.tab(label: String) =
-        config.getOrNull(SemanticsProperties.Role) == Role.Tab && hasText(label)
+        config.getOrNull(SemanticsProperties.Role) == Role.Tab && navigationLabel(label)
 
     private fun ActivityScenario<MainActivity>.choose(label: String) {
         onActivity { activity ->
-            val node = activity.nodes().single { it.tab(label) }
+            val node = activity.nodes().single { it.tab(label) || label == "首页" && it.tab("主页") }
             assertTrue("Tap $label", node.config[SemanticsActions.OnClick].action!!.invoke())
         }
     }
@@ -118,7 +121,6 @@ class StartupNavigationDeviceTest {
     private fun awaitPage(shelf: String? = null, orientation: Int? = null, replaced: MainActivity? = null) =
         runBlocking(Dispatchers.Main) {
             val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-            val destination = if (shelf == null) "首页" else "音乐"
             val title = if (shelf == null) "今日音乐" else "我的音乐"
             val end = SystemClock.elapsedRealtime() + 10_000
             var candidate: MainActivity? = null
@@ -131,10 +133,20 @@ class StartupNavigationDeviceTest {
                 fun selected(label: String) = nodes.any {
                     it.tab(label) && it.config.getOrNull(SemanticsProperties.Selected) == true
                 }
-                val mounted = nodes.any { it.hasText(title) }
+                val mounted = nodes.any { it.hasText(title) && it.config.getOrNull(SemanticsProperties.Role) != Role.Tab }
+                val rail = nodes.any { it.tab("主页") }
+                val navigationReady = when {
+                    shelf == null -> selected(if (rail) "主页" else "首页")
+                    !rail -> selected("我的")
+                    shelf == "本地" -> selected("我的音乐")
+                    // A short landscape rail may scroll the shortcut out of view. The library's
+                    // own tab must remain selected and no main entry should also be active.
+                    else -> !selected("我的音乐") && !selected("主页") && !selected("我的") &&
+                        nodes.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                            it.navigationLabel(shelf) }.all { it.config.getOrNull(SemanticsProperties.Selected) == true }
+                }
                 val ready = window != null && window !== replaced && window.hasWindowFocus() &&
-                    (orientation == null || actual == orientation) && mounted &&
-                    (selected(destination) || shelf != null && !nodes.any { it.tab("音乐") } && selected("我的")) &&
+                    (orientation == null || actual == orientation) && mounted && navigationReady &&
                     (shelf == null || selected(shelf))
                 if (ready && candidate === window) {
                     if (SystemClock.elapsedRealtime() - since >= 250) return@runBlocking checkNotNull(window)
@@ -142,11 +154,11 @@ class StartupNavigationDeviceTest {
                     candidate = if (ready) window else null
                     since = SystemClock.elapsedRealtime()
                 }
-                seen = "orientation=$actual mounted=$mounted home=${selected("首页")} music=${selected("音乐")} " +
+                seen = "orientation=$actual mounted=$mounted home=${selected(if (rail) "主页" else "首页")} music=${selected("我的音乐")} " +
                     "local=${selected("本地")} likes=${selected("本机喜欢")} recent=${selected("最近播放")}"
                 delay(40)
             } while (SystemClock.elapsedRealtime() < end)
-            error("Expected $destination/$shelf orientation=$orientation, $seen")
+            error("Expected $title/$shelf orientation=$orientation, $seen")
         }
 
     @Test fun defaultAndAccountFavoritesReturnHomeWithoutLogin() = isolated {

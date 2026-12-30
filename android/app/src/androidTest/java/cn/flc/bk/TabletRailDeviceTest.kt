@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
@@ -47,13 +48,15 @@ class TabletRailDeviceTest {
         val account = RailLibrary(null, null, true, true, playlists, emptyList())
         var data by mutableStateOf(account)
         var pinned by mutableStateOf(false)
-        var wide by mutableStateOf(true)
+        var width by mutableStateOf(1000.dp)
+        var accounts = 0
+        var settings = 0
         var motion by mutableStateOf(true)
         var left = -1f
         var view: View? = null
         var opens = 0
         var creates = 0
-        var destination = 0
+        var destination by mutableIntStateOf(0)
         var shelf = -1
         fun tree() = (view as? RootForTest)?.semanticsOwner?.rootSemanticsNode?.tree().orEmpty()
         fun node(label: String) = tree().firstOrNull { n ->
@@ -70,18 +73,22 @@ class TabletRailDeviceTest {
                 view = LocalView.current
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.2f), LocalWindowMotion provides motion) {
                     MaterialTheme {
-                        Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.width(width).fillMaxHeight()) {
                             Row(Modifier.fillMaxSize()) {
-                                RailInset(wide && pinned)
+                                RailInset(pinned, 10.dp)
                                 Spacer(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned {
                                     left = it.positionInRoot().x
                                 })
                             }
-                            TabletRail(wide, wide && pinned, { pinned = it }, 0, { destination = it }, {},
-                                { data }, { shelf = it }, { creates++ }, {
+                            TabletRail(pinned, { pinned = it }, 10.dp, destination, { destination = it },
+                                RailProfileTarget.Mine, data, {
+                                    shelf = it
+                                    destination = 2
+                                    data = data.copy(selected = it)
+                                }, { creates++ }, {
                                     data = data.copy(activeSheet = it.navigationKey)
                                     opens++
-                                })
+                                }, { accounts++ }, { settings++ }, {})
                         }
                     }
                 }
@@ -100,36 +107,64 @@ class TabletRailDeviceTest {
                     } while (SystemClock.elapsedRealtime() < deadline)
                     fail("$label, pinned=$pinned, inset=$left, shelf=$shelf, creates=$creates, opens=$opens")
                 }
-                await("Compact") { left == 86f && node(toggle) != null && view?.hasWindowFocus() == true }
+                fun selected() = tree().filter { it.config.getOrNull(SemanticsProperties.Selected) == true }
+                fun scrollTo(index: Int) {
+                    val scroll = tree().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action }
+                    assertTrue(scroll(index))
+                }
+                await("Compact icons") {
+                    left == 80f && node(toggle) != null && view?.hasWindowFocus() == true &&
+                        node("我的音乐")?.config?.getOrNull(SemanticsProperties.Text) == null &&
+                        node("我的音乐") != null && node("设置") != null
+                }
+                scenario.onActivity { scrollTo(6) }
+                await("Playlist in icon mode") {
+                    node("测试歌单 1")?.config?.getOrNull(SemanticsProperties.ContentDescription) != null
+                }
+                scenario.onActivity { scrollTo(0) }
+                await("Back to the first row") { node("我的音乐") != null }
                 scenario.onActivity {
-                    val center = node("首页")!!.boundsInRoot.center
+                    val center = node("主页")!!.boundsInRoot.center
                     pointer(view!!, MotionEvent.ACTION_HOVER_ENTER, center.x, center.y)
                     pointer(view!!, MotionEvent.ACTION_HOVER_MOVE, center.x, center.y)
                 }
-                await("Floating only") { node("新建歌单") != null && !pinned && left == 86f }
+                await("Floating only") {
+                    node("我的音乐")?.config?.getOrNull(SemanticsProperties.Text) != null && !pinned && left == 80f
+                }
                 scenario.onActivity {
                     assertEquals(0, creates + opens + destination)
                     click(toggle)
                 }
-                await("Pinned") { pinned && left == 194f }
+                await("Pinned") { pinned && left == 200f }
+                var header = 0f
+                var footer = 0f
                 scenario.onActivity {
                     pointer(view!!, MotionEvent.ACTION_HOVER_EXIT, 44f, 110f)
-                    click("最近播放")
-                    click("新建歌单")
-                    assertEquals(2, shelf)
-                    assertEquals(1, creates)
-                    val scroll = tree().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action }
-                    // Navigation, shelves and heading precede all 901 lazy playlist entries.
-                    assertTrue(scroll(903))
+                    header = node("主页")!!.boundsInRoot.top
+                    footer = node("设置")!!.boundsInRoot.top
+                    scrollTo(3)
                 }
-                await("Directory end") { node("测试歌单 901") != null && node("测试歌单 1") == null }
+                await("Recent shortcut visible") { node("最近播放") != null }
                 scenario.onActivity {
+                    click("最近播放")
+                    assertEquals(2, shelf)
+                }
+                await("One active shortcut") { selected().singleOrNull()?.id == node("最近播放")?.id && selected().size == 1 }
+                scenario.onActivity { scrollTo(6 + playlists.lastIndex) }
+                await("Directory end") {
+                    node("测试歌单 901") != null && node("测试歌单 1") == null && node("新建歌单") != null
+                }
+                scenario.onActivity {
+                    assertEquals(header, node("主页")!!.boundsInRoot.top)
+                    assertEquals(footer, node("设置")!!.boundsInRoot.top)
+                    click("新建歌单")
+                    assertEquals(1, creates)
                     val row = node("测试歌单 901")!!
                     assertTrue(row.boundsInRoot.height >= 48f)
                     click("测试歌单 901")
                 }
-                await("Selected") {
-                    opens == 1 && node("测试歌单 901")?.config?.getOrNull(SemanticsProperties.Selected) == true
+                await("Selected playlist only") {
+                    opens == 1 && selected().size == 1 && selected().first().id == node("测试歌单 901")?.id
                 }
                 scenario.onActivity {
                     motion = false
@@ -138,11 +173,22 @@ class TabletRailDeviceTest {
                 await("Guest") {
                     node("本机喜欢") != null && node("新建歌单") == null && node("测试歌单 901") == null
                 }
+                scenario.onActivity { scrollTo(0) }
+                await("Guest library visible") { node("我的音乐") != null }
                 scenario.onActivity { click(toggle) }
-                await("Collapsed") { node("本机喜欢") == null && left == 86f }
-                scenario.onActivity { wide = false }
-                await("Compact tablet") { node(toggle) == null && node("音乐") != null }
-                scenario.onActivity { click("音乐"); assertEquals(2, destination) }
+                await("Collapsed") { node("本机喜欢") != null && left == 80f }
+                scenario.onActivity {
+                    width = 600.dp
+                    click("我喜欢")
+                    click("账号")
+                    click("设置")
+                    assertEquals(2, accounts)
+                    assertEquals(1, settings)
+                    click("我的音乐")
+                    assertEquals(2, destination)
+                    click(toggle)
+                }
+                await("Compact tablet can pin") { node("已固定") != null && left == 200f }
             }
         } finally {
             monitor.removeLifecycleCallback(listener)

@@ -7,6 +7,21 @@ import org.junit.Test
 import uniffi.bk_core.AccountPlaylist
 
 class SongOrderTest {
+    @Test fun railSelectionFollowsTheVisiblePageAndOnlyAvailableShortcuts() {
+        val mine = RailProfileTarget.Mine
+        val guest = RailLibrary(1, null, false, false, emptyList(), emptyList())
+        val signed = guest.copy(signedIn = true)
+        assertEquals("shelf:1", guest.activeKey(2, mine))
+        assertEquals("music", signed.activeKey(2, mine))
+        assertEquals("shelf:6", signed.copy(selected = 6).activeKey(2, mine))
+        assertEquals("home", guest.activeKey(0, mine))
+        assertNull(guest.activeKey(null, mine))
+        assertEquals("settings", signed.activeKey(3, RailProfileTarget.Settings))
+        assertEquals("account", signed.activeKey(3, RailProfileTarget.Account))
+        val detail = signed.copy(selected = 2, activeSheet = "owner:sheet:USER:7")
+        for (source in listOf(null, 0, 2, 3)) assertEquals(detail.activeSheet, detail.activeKey(source, mine))
+    }
+
     @Test fun railShowsAllAccountPlaylistsKeepsTheLatestNameAndLimitsOnlyExtraSnapshots() {
         fun card(id: String, kind: String) =
             AccountPlaylist("1", id, "1", "public-$id", "当前$id", "", kind, false, true, true)

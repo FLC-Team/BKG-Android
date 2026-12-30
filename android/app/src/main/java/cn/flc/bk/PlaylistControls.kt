@@ -222,7 +222,7 @@ internal fun PlaylistDialogs(model: BrowseModel) {
         PlaylistPrompt.Create -> {
             var name by remember(prompt) { mutableStateOf(model.listDraft) }
             var privateList by remember(prompt) { mutableStateOf(model.privateDraft) }
-            PaneAlertDialog(close, title = { Text("新建歌单") }, text = {
+            PaneAlertDialog(close, scrollBody = true, title = { Text("新建歌单") }, text = {
                 Column {
                     OutlinedTextField(name, { if (it.length <= 200) { name = it; model.listDraft = it } },
                         singleLine = true, isError = reservedPlaylistName(name), label = { Text("歌单名称") })

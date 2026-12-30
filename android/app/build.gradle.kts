@@ -16,8 +16,8 @@ android {
         applicationId = "cn.flc.betterkugou"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
-        versionName = "0.90.1-pre1"
+        versionCode = 92
+        versionName = "0.90.1-pre2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         if (!splitApks) ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

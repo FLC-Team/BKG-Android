@@ -587,6 +587,7 @@ private fun SettingsEditor(
     if (!timingOnly) LaunchedEffect(Unit) { supported = supportedLyricScripts() }
     PaneAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
+        warning = failed,
         title = { Text(when { loaded == null -> "通用歌词样式"; timingOnly -> "歌词校准"; else -> "歌词设置" }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -695,7 +696,7 @@ private fun SettingsEditor(
                         }
                     }
                 }
-            ) { Text(if (failed) "保存失败，重试" else "保存", color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+            ) { Text(if (failed) "保存失败，重试" else "保存") }
         },
         dismissButton = { TextButton({ if (!saving) onDismiss() }, enabled = !saving) { Text("取消") } }
     )

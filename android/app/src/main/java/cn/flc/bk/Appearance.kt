@@ -691,6 +691,7 @@ fun Appearance(onChange: () -> Unit) {
         }
         if (discardCorrupt) PaneAlertDialog(
             onDismissRequest = { if (!busy) discardCorrupt = false },
+            warning = true,
             title = { Text("重置主题库") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {

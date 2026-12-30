@@ -35,11 +35,10 @@ import androidx.compose.ui.unit.*
 /** Route numbers survive process recreation and do not double as keyboard indices. */
 private enum class MainTab(val route: Int, val title: String, val symbol: Int) {
     Home(0, "首页", R.drawable.bk_sidebar_home),
-    Music(2, "音乐", R.drawable.bk_music),
     Mine(3, "我的", R.drawable.bk_profile)
 }
 
-private val phoneTabs = listOf(MainTab.Home, MainTab.Mine)
+private val phoneTabs = MainTab.entries
 
 @Composable
 internal fun motionDuration(default: Int): Int =
@@ -50,11 +49,11 @@ internal fun motionDuration(default: Int): Int =
  * Only a change of destination animates. Measuring, scrolling and resizing must remain exact.
  */
 @Composable
-private fun Modifier.selectionMarker(rail: Boolean, selected: Int?, center: Float?, duration: Int): Modifier {
+internal fun Modifier.selectionMarker(rail: Boolean, selected: Any?, center: Float?, duration: Int): Modifier {
     val color = MaterialTheme.colorScheme.primary
     if (selected == null || center == null) return this
     val position = remember(rail) { Animatable(center) }
-    var previous by remember(rail) { mutableIntStateOf(selected) }
+    var previous by remember(rail) { mutableStateOf(selected) }
     LaunchedEffect(selected, center, duration) {
         val slide = previous != selected && duration > 0
         previous = selected
@@ -72,23 +71,21 @@ private fun Modifier.selectionMarker(rail: Boolean, selected: Int?, center: Floa
     }
 }
 
-/** Phone and tablet share destination semantics. Keyboard focus can move without navigating.
- * In the rail, let Android move up/down to the menu, search and personal playlists as well.
- */
+/** Phone navigation keeps the library under Mine. The tablet uses the same animated marker. */
 @Composable
-internal fun MainNavigation(selected: Int?, rail: Boolean, expanded: Boolean = false, choose: (Int) -> Unit) {
+internal fun MainNavigation(selected: Int?, choose: (Int) -> Unit) {
     val duration = motionDuration(300)
-    val destinations = if (rail) MainTab.entries else phoneTabs
-    val route = if (!rail && selected == 2) 3 else selected
+    val destinations = phoneTabs
+    val route = if (selected == 2) 3 else selected
     val current = destinations.indexOfFirst { it.route == route }.takeIf { it >= 0 }
     val activate = { index: Int -> choose(destinations[index].route) }
-    val centers = remember(rail, expanded) { destinations.map { mutableStateOf<Float?>(null) } }
-    val requesters = remember(rail) { destinations.map { FocusRequester() } }
-    val inputs = rememberTabKeys(requesters, current, rail)
+    val centers = remember { destinations.map { mutableStateOf<Float?>(null) } }
+    val requesters = remember { destinations.map { FocusRequester() } }
+    val inputs = rememberTabKeys(requesters, current)
     val center = current?.let { centers.getOrNull(it)?.value }
     val group = Modifier.fillMaxWidth().selectableGroup().focusProperties {
         enter = { current?.let { requesters.getOrNull(it) } ?: FocusRequester.Default }
-    }.focusGroup().selectionMarker(rail, current, center, duration)
+    }.focusGroup().selectionMarker(false, current, center, duration)
 
     @Composable
     fun item(i: Int, slot: Modifier) {
@@ -96,31 +93,25 @@ internal fun MainNavigation(selected: Int?, rail: Boolean, expanded: Boolean = f
         var focused by remember { mutableStateOf(false) }
         val position = slot.onPlaced {
             val p = it.positionInParent()
-            centers[i].value = if (rail) p.y + it.size.height * .5f else p.x + it.size.width * .5f
+            centers[i].value = p.x + it.size.width * .5f
         }
         val input = position.focusRequester(requesters[i]).onFocusChanged {
             focused = it.isFocused
             if (!focused) keys.reset()
-        }.tabInput(keys, i, requesters, activate, rail)
-        NavItem(destinations[i], current == i, expanded, duration, focused, input) { activate(i) }
+        }.tabInput(keys, i, requesters, activate)
+        NavItem(destinations[i], current == i, duration, focused, input) { activate(i) }
     }
-    if (rail) {
-        Column(group, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            destinations.indices.forEach { item(it, Modifier.fillMaxWidth()) }
-        }
-    } else {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            val width = minOf(66.dp, maxWidth / destinations.size)
-            Row(group.padding(bottom = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                destinations.indices.forEach { item(it, Modifier.width(width)) }
-            }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        val width = minOf(66.dp, maxWidth / destinations.size)
+        Row(group.padding(bottom = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            destinations.indices.forEach { item(it, Modifier.width(width)) }
         }
     }
 }
 
 @Composable
-private fun NavItem(tab: MainTab, selected: Boolean, expanded: Boolean, duration: Int, focused: Boolean,
+private fun NavItem(tab: MainTab, selected: Boolean, duration: Int, focused: Boolean,
                     modifier: Modifier, action: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val weight = if (selected) FontWeight.Medium else FontWeight.Normal
@@ -132,20 +123,11 @@ private fun NavItem(tab: MainTab, selected: Boolean, expanded: Boolean, duration
     val outline = if (focused) Modifier.border(2.dp, c.onSurface, shape) else Modifier
     val box = modifier.clip(shape).background(fill).then(outline)
         .selectable(selected, role = Role.Tab, onClick = action)
-    if (expanded) {
-        Row(box.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            PageIcon(painterResource(tab.symbol), null, tint = color)
-            Text(tab.title, Modifier.padding(start = 12.dp), color,
-                fontWeight = weight)
-        }
-    } else {
-        Column(box.heightIn(min = 52.dp).padding(horizontal = 2.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            PageIcon(painterResource(tab.symbol), null, tint = color)
-            Text(tab.title, color = color, fontSize = 11.sp, lineHeight = 16.sp,
-                fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    Column(box.heightIn(min = 52.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        PageIcon(painterResource(tab.symbol), null, tint = color)
+        Text(tab.title, color = color, fontSize = 11.sp, lineHeight = 16.sp,
+            fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

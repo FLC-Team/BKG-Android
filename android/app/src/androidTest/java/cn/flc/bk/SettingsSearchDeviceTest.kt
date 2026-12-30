@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +67,71 @@ class SettingsSearchDeviceTest {
     private fun query(text: String) {
         val field = nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }
         assertTrue(field.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text)) == true)
+    }
+
+    @Test fun railRequestsResetSubpagesWhileTouchBackAndRecreationKeepTheCorrectTarget() {
+        val request = mutableStateOf<RailProfileRequest?>(RailProfileRequest(RailProfileTarget.Settings))
+        var applied: RailProfileRequest? = null
+        var selected: RailProfileTarget? = null
+        var settingsVisible = false
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        val callback = ActivityLifecycleCallback { activity, stage ->
+            if (stage == Stage.CREATED && activity is MainActivity) activity.setContent {
+                MaterialTheme {
+                    val current = request.value
+                    SideEffect { applied = current }
+                    SettingsList(false, true, railRequest = current, onRailTarget = { selected = it },
+                        onSettingsVisible = { settingsVisible = it }, home = { account, settings ->
+                            Column {
+                                TextButton(account) { Text("直达资料") }
+                                TextButton(settings) { Text("打开设置") }
+                            }
+                        }) { area -> Text("测试分组 · ${area.title}") }
+                }
+            }
+        }
+        monitor.addLifecycleCallback(callback)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun await(target: RailProfileTarget, label: String) {
+                    val deadline = SystemClock.uptimeMillis() + 5000
+                    do {
+                        var ready = false
+                        scenario.onActivity {
+                            ready = applied === request.value && selected == target &&
+                                settingsVisible == (target != RailProfileTarget.Mine) &&
+                                nodes().any { it.matches(label) && it.boundsInRoot.height > 0f }
+                        }
+                        if (ready) return
+                        SystemClock.sleep(30)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("Expected $target / $label, got $selected, settingsVisible=$settingsVisible")
+                }
+                fun tap(target: RailProfileTarget) = scenario.onActivity { request.value = RailProfileRequest(target) }
+                await(RailProfileTarget.Settings, "访客")
+                scenario.onActivity { press("访客") }
+                await(RailProfileTarget.Settings, "返回设置")
+                scenario.onActivity { selected = null }
+                scenario.recreate()
+                await(RailProfileTarget.Settings, "返回设置")
+                scenario.onActivity { request.value = null }
+                await(RailProfileTarget.Settings, "返回设置")
+                tap(RailProfileTarget.Settings)
+                await(RailProfileTarget.Settings, "访客")
+                tap(RailProfileTarget.Account)
+                await(RailProfileTarget.Account, "测试分组 · 账号")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                await(RailProfileTarget.Mine, "直达资料")
+                scenario.onActivity { press("直达资料") }
+                await(RailProfileTarget.Account, "返回我的")
+                tap(RailProfileTarget.Mine)
+                await(RailProfileTarget.Mine, "打开设置")
+                scenario.onActivity { press("打开设置") }
+                await(RailProfileTarget.Settings, "访客")
+                tap(RailProfileTarget.Mine)
+                await(RailProfileTarget.Mine, "直达资料")
+            }
+        } finally { monitor.removeLifecycleCallback(callback) }
     }
 
     @Test fun searchByLabelDoesNotMatchValuesAndReturningRestoresOriginalScrollPosition() {

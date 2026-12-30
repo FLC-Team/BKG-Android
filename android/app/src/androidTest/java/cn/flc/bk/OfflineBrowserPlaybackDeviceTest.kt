@@ -46,6 +46,10 @@ class OfflineBrowserPlaybackDeviceTest {
         config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
             config.getOrNull(SemanticsActions.OnClick)?.label == label
 
+    private fun SemanticsNode.tab(label: String) =
+        config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
+            (has(label) || config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true)
+
     private suspend fun waitFor(label: String, ready: () -> Boolean) {
         check(withTimeoutOrNull(10_000) {
             while (!ready()) delay(40)
@@ -57,7 +61,7 @@ class OfflineBrowserPlaybackDeviceTest {
     private suspend fun click(label: String, tab: Boolean = false) {
         waitFor(label) {
             val node = nodes().singleOrNull {
-                it.has(label) && (!tab || it.config.getOrNull(SemanticsProperties.Role) == Role.Tab) &&
+                (if (tab) it.tab(label) else it.has(label)) &&
                     !it.config.contains(SemanticsProperties.Disabled) &&
                     it.config.getOrNull(SemanticsActions.OnClick)?.action != null
             } ?: return@waitFor false
@@ -182,9 +186,9 @@ class OfflineBrowserPlaybackDeviceTest {
                         assertEquals(LocalIndexResult(2, 0), index.update(false) {})
                         withTimeout(5_000) { index.candidates.first { it?.files == 2 && it.recordings == 1 } }
                         check(db.storedLocalIndex("guest").first().toSet() == expected)
-                        waitFor("main navigation") { nodes().any { it.has("我的") && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }
-                        if (nodes().any { it.has("音乐") && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }) {
-                            click("音乐", tab = true)
+                        waitFor("main navigation") { nodes().any { it.tab("首页") || it.tab("主页") } }
+                        if (nodes().any { it.tab("主页") }) {
+                            click("我的音乐", tab = true)
                         } else {
                             click("我的", tab = true)
                             click("我的音乐")

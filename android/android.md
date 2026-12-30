@@ -47,13 +47,15 @@ adb shell am instrument -w -e startupFixture silent-pair -e class cn.flc.bk.Star
 
 `PlayerPictureDeviceTest` 在隔离偏好中检查共享授权和回滚。`ControlPictureDeviceTest` 用合成图片验证预览、重建、取消和失败重试。`PlayerArtistNavigationDeviceTest`、`QueueArtistLinksDeviceTest` 和 `PlayerSongLabelDeviceTest` 覆盖歌手导航、队列原行、播放轮次、键盘和触摸。
 
+`ArtistPickerDeviceTest` 在访客模拟器中用合成歌单和查找回调检查歌手面板、资料展开、失败重试、同名选择、完整署名和关闭后的迟到结果。加 `-e inspectArtistSeconds 6` 可分别停留在浅色署名列表与深色同名候选页。
+
 `SongFilterCadenceDeviceTest` 在空闲的 x86_64 访客模拟器中对 1,001 和 10,001 行合成曲目各预热一轮、测量三轮。`BKFilter` 记录从设置筛选文字到匹配条数对应的 Compose 绘制结束的微秒数，另行断言提示和原行序号。未设置延迟门槛。`QueueLibraryDeviceTest` 检查队列行收藏、键盘及失效回调。`LyricCaptionsDeviceTest` 用隔离偏好验证翻译和音译预览、回滚与重试。`LibraryMigrationDeviceTest` 以合成第 1 版数据库验证两处升级故障后的回滚、原数据、重试到第 6 版并再次打开。`LibraryReadDeviceTest` 在隔离 Room 中模拟读取异常，核对保留已显示行、点击重试和恢复订阅。`SongFilterDeviceTest` 用短歌单和键盘验证放大镜的展开聚焦、清除与收起、筛选计数和抽屉退出顺序。`LyricPanDeviceTest` 用合成标识的像素变化验证单行正文、译注、视口横移、尺寸变化和回拖。
 
 `PlayerMotionDeviceTest` 核对首曲确认前后胶囊的触摸和读屏操作。`LyricEntranceDeviceTest` 用延迟出现的内容测量换曲方向和减少动态。`PlayerLyricPageDeviceTest` 覆盖点击歌词或空白返回、双击跳转、滚动、换曲与播放设置菜单。`LyricWordClockDeviceTest` 检查关闭逐字时跨短句、跨首句与空行的实测时钟。`LyricMotionDeviceTest` 检查自动与固定字号、当前句与相邻行的实际字重、换句位移、拖动预览与取消、减少动态与跳转。`LyricPositionDeviceTest` 在双栏与单栏、短窗和 RTL 下验证歌词换边及恢复。`LyricStyleDeviceTest` 还检查更换开口、对齐与换句节奏，切换窗口后保留草稿、保存过程中重建与失败回滚。`LyricScriptTest` 在系统 ICU 上检查分词、跨时间标签的星号替换、翻译和音译、长串及 UTF-16 边界。`LyricTimingDeviceTest` 与 `LyricVersionPreviewDeviceTest` 检查播放时预览、当前版本偏移和原文保留。`LyricDirectoryDeviceTest` 分别核对本机文字偏好下的预览和磁盘上的原文。
 
 `LyricWordClockDeviceTest`、`LyricIntervalDeviceTest` 固定播放器公开进度，推进或倒退逐帧读数，核对快速换句、间奏居中和倒计时。`LyricPanDeviceTest` 还检查关闭填色后长句是否跟随快词并在停顿时保持位置。`ListeningRankDeviceTest` 使用合成曲目验证手机和平板宽度下两档排行切换。
 
-`TabletRailDeviceTest` 模拟鼠标停留、滚动和固定侧栏，检查切换账号后的新建权限。`SongFavoriteDeviceTest` 核对宽屏心形按钮、重复条目以及窄屏和多选降级。`ThemeColorChangesDeviceTest` 检查大字号下透明色值、滚动和界面重建。`TrackMotionDeviceTest` 在不同尺寸下采样切歌位移并复核重复录音。
+`TabletRailDeviceTest` 验证图标栏、悬停、固定、长歌单滚动、上下固定区、选中互斥和访客权限。`SettingsSearchDeviceTest` 覆盖侧栏直达设置、账号、返回我的、重选和重建。`SongFavoriteDeviceTest` 核对宽屏心形按钮、重复条目以及窄屏和多选降级。`ThemeColorChangesDeviceTest` 检查大字号下透明色值、滚动和界面重建。`TrackMotionDeviceTest` 在不同尺寸下采样切歌位移并复核重复录音。
 
 `SongScrollCadenceDeviceTest` 在飞行模式的访客模拟器上，分别以 1001 条合成歌曲和卡片测试快滑。每次帧回调滚动 60 dp，预热 80 次后分三段各采样 180 次。`BKScroll` 输出 UI 帧回调的平均间隔、P95 和超过 12 ms 的次数。比较时固定模拟器显示模式、分辨率与负载，单独启动各用例，区分初段和持续滑动。回调频率不能直接代表实际上屏帧率。`ScrollFrameRateDeviceTest` 在 Android 15 及以上核对高刷请求及恢复。
 
@@ -75,8 +77,9 @@ adb shell am instrument -w -e startupFixture silent-pair -e class cn.flc.bk.Star
 
 - `CatalogPagesTest` 在联网模式核对公开榜单资料与曲目，若有历史期次也读取对应期次的第一页。`ArtistSinglesDeviceTest` 用合成列表检查最新单曲在当前可见页接近末尾时自动续页、失败重试、切页保留和宽窄栏快捷操作。`ArtistSinglesApiDeviceTest` 需 `-e online true`，用访客接口对比同一歌手热门与最新单曲的有序标识及分页，不访问音频。`LyricWordClockDeviceTest` 用合成样本检查 KRC 原始词段、跨行长音、暂停回拖、离场冻结和普通及增强 LRC 的整句颜色。用 `-DesktopRoot` 配置原生库后，在设备测试命令中传 `-e desktopKrc true`，额外核对与 PC 共用的 KRC1 合成样本、文件摘要、逐段时标及截断文件拒绝。`FloatingBarDeviceTest` 核对浮窗控制与文字布局，测试本身不要求系统悬浮权限。
 - `SettingsRowsDeviceTest` 在窄屏大字下检查设置整行开关、禁用状态、操作入口、选项回填与状态换行。
+- `AppUpdatesTest` 用可控时钟核对自动任务、手动检查、取消与偏好回滚。`UpdateReleasesTest`、`UpdateApkTest` 离线核对版本和架构选择、官方校验、加速源回退及传输中断。`UpdateSettingsDeviceTest` 在断网模拟器上验证搜索、更新设置、重建和手动安装确认，用模拟回调代替安装器。`UpdateApkDeviceTest` 核对当前 APK 的包信息、签名和文件授权范围。可在隔离测试应用的缓存目录放置已签名的发布包 `signed-update-fixture.apk` 并传入 `-e signedUpdateApk true`，额外核验归档清单和发布证书。
 - `SettingsSearchDeviceTest` 与 `LyricStyleDeviceTest` 使用合成分区及临时偏好验证设置分组、蓝牙耳机与突然暂停联合搜索、重复定位、返回原分组及主菜单位置和无播放时的歌词样式编辑。`LyricWheelDeviceTest` 校验长句离开视口后轮盘恢复与换边镜像。`WidgetViewsTest` 在两种布局检查中断按钮与副标题。
-- `MainNavigationDeviceTest` 用双入口手机底栏、240dp 窄窗、两种三入口侧栏和 1.8 倍字体验证导航焦点、窗口失焦取消、读屏点击语义、从右向左布局及旧页退出。`ControlGestureDeviceTest` 在底栏发送触摸事件，核对上滑、进度横拖、取消和隐藏唤醒。`ThemeBackgroundDeviceTest` 用合成图片检查取色、实际显示像素和重置提示。`SearchInputDeviceTest` 从空结果界面点击刷新，只查询所选分类。
+- `MainNavigationDeviceTest` 用双入口手机底栏、240dp 窄窗、收窄与固定两种平板侧栏和 1.8 倍字体验证导航焦点、窗口失焦取消、读屏点击语义、从右向左布局及旧页退出。`ControlGestureDeviceTest` 在底栏发送触摸事件，核对上滑、进度横拖、取消和隐藏唤醒。`ThemeBackgroundDeviceTest` 用合成图片检查取色、实际显示像素和重置提示。`SearchInputDeviceTest` 从空结果界面点击刷新，只查询所选分类。
 - `HomeFeatureDeviceTest` 与 `HomeSectionsDeviceTest` 在独立界面检查首页的主卡排版、触控及键盘、精选展开、歌手与播放入口和换批失败。后者还用内存 Room 库检查预览条数、去重和账号隔离。`LibraryPanelDeviceTest` 以两个 1,200 首合成列表核对跨页筛选、选择清理及滚动恢复，`TabsDeviceTest` 检查窄屏焦点、按键取消和选中项可见性。四项均不需要登录、媒体地址或真实收藏。
 - `DetailPaneDeviceTest` 切换单页、右侧详情、双栏与模拟折叠，检查返回顺序、拖动、搜索草稿和列表位置。`SongPanelDeviceTest` 用合成评论与关联录音检查标签切换、回复、筛选、刷新失败重试和窄屏大字，并验证弹窗随着宿主可用空间缩放。
 - `CatalogColumnsDeviceTest` 在 RTL 与大字布局测量搜索和其他版本的署名、时长和操作列，检查缩窄、多选和失效操作。`SongPanelDeviceTest` 核对两栏分别滚动、缩窄后恢复和切换楼层。`LyricCopyDeviceTest` 使用合成文本与内存写入器，检查长按、右键和读屏菜单。

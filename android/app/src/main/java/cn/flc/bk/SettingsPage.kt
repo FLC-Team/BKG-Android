@@ -194,6 +194,7 @@ private fun QueueRestorePreference(model: BrowseModel) {
 @Composable
 internal fun SettingsPage(
     model: BrowseModel, onTheme: () -> Unit, onSettingsVisible: (Boolean) -> Unit,
+    railRequest: RailProfileRequest? = null, onRailTarget: (RailProfileTarget) -> Unit = {},
     home: @Composable (openProfile: () -> Unit, openSettings: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
@@ -203,15 +204,19 @@ internal fun SettingsPage(
     val theme = LocalPalette.current
     val sky = remember(theme) { theme == palette(false) } && LocalAppBackground.current.image == null
     val startup by startupPreference.state.collectAsStateWithLifecycle()
+    val updates = (context.applicationContext as BKApplication).updates
+    val updateLabel by updates.label.collectAsStateWithLifecycle(null)
     val revision = model.preferenceTransfer.revision
     val preferred by Playback.quality.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf("") }
     SettingsList(model.signedIn, LocalSelectionBackEnabled.current && model.sheet == null,
         model.actions?.profile?.nickname ?: model.profile?.nickname, home,
+        railRequest = railRequest, onRailTarget = onRailTarget,
         sky = sky, onSettingsVisible = onSettingsVisible, avatar = { AccountAvatar(model, Modifier.fillMaxSize()) }, value = {
             when (it) {
                 SettingsGroup.Playback -> qualityNames[preferred]
                 SettingsGroup.Startup -> startup?.title
+                SettingsGroup.About -> updateLabel
                 else -> null
             }
         }) { area ->
@@ -281,6 +286,7 @@ internal fun SettingsPage(
             SettingsArea.Snapshot -> StorageSettings(model)
             SettingsArea.Artwork -> ArtworkCacheSettings(model)
             SettingsArea.Backup -> BackupSection(model.preferenceTransfer)
+            SettingsArea.Update -> UpdateSettings(updates)
             SettingsArea.About -> {
                 val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
                 SettingsLink("版权声明与开源许可", detail = "BetterKuGou Android  ·  $version") {

@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
                             Text("正在打开音乐库", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else active?.let {
+                        // Service, widget and tile launches must not start an update check.
+                        LaunchedEffect(Unit) { (application as BKApplication).updates.start() }
                         key(it.owner, it.login) {
                             val model = remember(host, it) {
                                 host.browser(it).also { browser ->
@@ -227,6 +229,9 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
     var full by rememberSaveable { mutableStateOf(false) }
     var queue by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var accountMenu by remember(model) { mutableStateOf(false) }
+    var railRequest by remember(model) { mutableStateOf<RailProfileRequest?>(null) }
+    var railProfile by rememberSaveable { mutableStateOf(RailProfileTarget.Mine) }
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
     val edits = LocalBrowserEdits.current
@@ -237,7 +242,7 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
     val shelf = model.libraryPage
     SideEffect { navigation.record(shelf, overlay) }
     val idle = rememberIdleLyrics(enabled = rememberAutoLyricsEnabled(), expanded = full, blocked = {
-        full || queue || autoLyricsPreference.state.value != AutoLyricsStatus.ON ||
+        full || queue || accountMenu || autoLyricsPreference.state.value != AutoLyricsStatus.ON ||
             (edits?.blockers ?: 0) > 0 || model.blocksAutomaticLyrics() ||
             keyboard.getBottom(density) > 0 || scanPrompt != null || mobilePrompt != null
     }) { full = true }
@@ -294,15 +299,20 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
     val reselect = LocalTabReselect.current
     val animateTop = motionDuration(200) > 0
     fun navigate(index: Int, favorites: Boolean = false) {
+        railRequest = null
+        railProfile = RailProfileTarget.Mine
         favoritesShortcut = favorites
         model.leaveSection()
         search = false
         if (index == 2 && tab != 2) musicParent = if (tab == 3) 3 else 0
         navigation.select(index)
     }
-    fun selectTab(index: Int) {
-        if (tab != index || search || settingsOpen || model.sheet != null || favoritesOnly) {
-            navigate(index)
+    fun selectTab(index: Int, libraryTarget: Int? = null) {
+        val favorite = libraryTarget == 6
+        if (tab != index || search || settingsOpen || model.sheet != null || favoritesOnly != favorite ||
+            libraryTarget != null && libraryTarget != shelf) {
+            navigate(index, favorites = favorite)
+            libraryTarget?.let(model::showLibraryPage)
         } else if (!queue && !full) {
             if (tab == 2 && reselect != null && reselect.subscriptionCount.value > 0) reselect.tryEmit(Unit)
             else topScope.launch {
@@ -310,6 +320,14 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
                 else position.scrollToItem(0)
             }
         }
+    }
+    // Profile, login and preferences share one destination. A new request also
+    // handles tapping Mine while a nested settings page already owns that tab.
+    fun openProfile(target: RailProfileTarget) {
+        queue = false
+        navigate(3)
+        railProfile = target
+        railRequest = RailProfileRequest(target)
     }
     fun back() {
         when {
@@ -442,13 +460,12 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
         }) { separated, maxWidth, maxHeight ->
         val rail = maxWidth >= 600.dp
         SideEffect { hasRail.value = rail }
-        val wide = maxWidth >= 840.dp
         val pinned = !separated && maxWidth >= 1200.dp && queue
-        val showLabels = wide && expanded
+        val railGap = maxWidth * .01f
         val placement = detailPlacement(maxWidth, separated, queue, page != null)
         val shortSearch = search && maxHeight < 360.dp && placement.sourceVisible
         Row(Modifier.fillMaxSize().behindPlayer(queue && !pinned && !separated)) {
-            if (rail && !full) RailInset(showLabels)
+            if (rail && !full) RailInset(expanded, railGap)
             PlayerStage(Modifier.weight(1f), full && current != null, lowPower = state.lowPower) {
                 val covered = playerCoversBrowser()
                 val showing = !full && !covered && (!queue || pinned || separated)
@@ -523,7 +540,8 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
                                             }
                                         }
                                     }
-                                    3 -> SettingsPage(model, onTheme, { settingsOpen = it }) { profile, settings ->
+                                    3 -> SettingsPage(model, onTheme, { settingsOpen = it },
+                                        railRequest, { railProfile = it; railRequest = null }) { profile, settings ->
                                         profileState.SaveableStateProvider("music") {
                                             ProfilePage(model, myPosition, profile, settings, { find("") }) { target ->
                                                 navigate(2, favorites = target == 6 || target == 1)
@@ -556,7 +574,7 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
                             AnimatedVisibility(visible, Modifier.inactivePlayer(!visible),
                                 enter = expandVertically(tween(duration)) + fadeIn(tween(duration)),
                                 exit = shrinkVertically(tween(duration)) + fadeOut(tween(duration))) {
-                                MainNavigation(tab.takeUnless { search }, rail = false, choose = ::selectTab)
+                                MainNavigation(tab.takeUnless { search }) { selectTab(it) }
                             }
                         }
                     }
@@ -581,12 +599,23 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
                 Modifier.width(355.dp).fillMaxHeight().background(c.surface), queuePane)
         }
         if (rail && !full) {
-            TabletRail(wide, showLabels, { expanded = it }, tab.takeUnless { search }, ::selectTab,
-                search = { find("") }, library = { rememberRailLibrary(model, tab == 2 && !search) },
-                choose = { shelf ->
+            val directory = rememberRailLibrary(model, favoritesOnly)
+            TabletRail(expanded, { expanded = it }, railGap, tab.takeUnless { search },
+                navigate = { index ->
+                    if (index == 3 && (settingsOpen || railProfile != RailProfileTarget.Mine)) {
+                        openProfile(RailProfileTarget.Mine)
+                    } else if (index == 2 && directory.shortcut != null) {
+                        // Leave the shortcut for the normal library landing page.
+                        navigate(2)
+                        model.showLibraryPage(if (model.signedIn) 6 else 0)
+                    } else selectTab(index)
+                },
+                profile = railProfile,
+                data = directory,
+                accountOpen = accountMenu,
+                choose = { pageIndex ->
                     queue = false
-                    navigate(2, favorites = shelf == 6)
-                    model.showLibraryPage(shelf)
+                    selectTab(2, pageIndex)
                 },
                 create = {
                     if (model.signedIn && model.session === Catalog.active.value?.login?.client &&
@@ -597,8 +626,16 @@ private fun MobileApp(model: BrowseModel, navigation: StartupNavigation, barrier
                 open = { link ->
                     queue = false
                     if (model.sheet?.navigationKey != link.navigationKey) link.open(model)
-                }, modifier = Modifier.behindPlayer(queue && !pinned && !separated))
+                },
+                account = {
+                    if (model.signedIn) accountMenu = true else openProfile(RailProfileTarget.Account)
+                },
+                settings = { openProfile(RailProfileTarget.Settings) },
+                avatar = { AccountAvatar(model, Modifier.size(24.dp)) },
+                modifier = Modifier.behindPlayer(queue && !pinned && !separated))
         }
+        if (accountMenu) RailAccountMenu(model, { accountMenu = false },
+            { openProfile(RailProfileTarget.Account) }, { openProfile(RailProfileTarget.Settings) })
         if (!separated && maxWidth < 1200.dp) {
             QueueOverlay(queue, rail, maxHeight, state.lowPower, close = { queue = false }, content = queuePane)
         }

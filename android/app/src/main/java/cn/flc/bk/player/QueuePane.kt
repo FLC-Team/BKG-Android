@@ -454,13 +454,14 @@ internal fun QueueContent(
     if (active && clearing) {
         PaneAlertDialog(
             onDismissRequest = { clearing = false },
+            scrollBody = true, warning = true,
             title = { Text("清空播放队列？") },
             text = { Text("将停止当前播放，移除队列中的 ${source.all.size} 首歌曲和插播，保留音乐库和本地文件。") },
             confirmButton = {
                 TextButton(onClick = {
                     clearing = false
                     if (latest === context) onClear()
-                }) { Text("清空", color = palette.error) }
+                }) { Text("清空") }
             },
             dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } }
         )

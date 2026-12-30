@@ -4,6 +4,8 @@
 
 清单声明普通权限 `VIBRATE`，用于支持点击或刻度振动原语的设备。触觉反馈跟随系统与应用开关，其他设备走系统控件反馈。交互设置位于“播放偏好”。
 
+应用更新声明 `REQUEST_INSTALL_PACKAGES`。用户主动确认后复验 APK，必要时打开本应用的安装来源授权页，返回后仍需再次确认。非导出的 `UpdateApkProvider` 通过 `res/xml/update_paths.xml` 仅映射私有缓存的 `updates/verified/`，交给系统安装界面时只授予目标文件的临时读取权。
+
 系统媒体键由播放会话处理。服务已关闭时，清单中的非导出接收器只响应系统分发的播放手势，恢复规则见[播放器](src/main/java/cn/flc/bk/player/player.md)。
 
 `RecentPlaybackService` 单独声明 `android.media.browse.MediaBrowserService`，仅接受持有 `MEDIA_CONTENT_CONTROL` 且通过平台签名、包名和 UID 核验的 SystemUI 的最近播放请求。应用无需申请该权限。实际播放服务及耳机键接收器仍为非导出组件。
