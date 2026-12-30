@@ -17,6 +17,8 @@ Android 手机和平板客户端。安装后独立运行，界面用 Kotlin 与 
 
 ## 预发布
 
+在 Codex 上更新发布脚本、工作流或版本说明时，Actions 自动校验并构建签名包。在 Actions 中手动运行 `Android prerelease` 也只构建，产物 `signed-apks` 保留 7 天。只有推送预发布标签才会创建 Release。
+
 发布前递增 `android/app/build.gradle.kts` 的 `versionCode`，将 `versionName` 设为去掉 `v` 的标签文本，并在 `docs/releases/<标签>.md` 写明适用设备与限制。在 Codex 的已验证提交上推送 `v主版本.次版本.修订号-pre序号` 标签。工作流固定桌面参考项目的提交，仅检出静态协议输入，使用 JDK 17、Android SDK 35、Build Tools 35.0.0 与 NDK 27.2.12479018。构建和签名成功后才创建预发布，不设置为 Latest。
 
 本机在仓库根目录使用 PowerShell 7.2 以上版本。下例需要先准备下节所列工具链及相邻桌面源码。指定 `-Unsigned` 可单独构建未签名的三包，已缓存依赖时可加 `-Offline`。
