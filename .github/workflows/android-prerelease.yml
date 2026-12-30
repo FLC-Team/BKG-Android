@@ -1,0 +1,96 @@
+name: Android prerelease
+
+on:
+  push:
+    tags: ['v*-pre*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tag and release notes
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-pre[1-9][0-9]*$ ]]
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+      - name: Get the four static protocol inputs from the desktop project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FLC-Team/BetterKuGou
+          ref: d136cfda29e4e77a5653598dce3c3ab71b770c0d
+          persist-credentials: false
+          path: .agent/desktop
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /KuGouMusicApi/util/helper.js
+            /KuGouMusicApi/util/crypto.js
+            /KuGouMusicApi/util/util.js
+            /KuGouMusicApi/module/personal_fm.js
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android and Rust
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo test --locked --manifest-path core/Cargo.toml
+      - name: Build and test all release APKs
+        shell: pwsh
+        run: ./build-release.ps1 -Tag $env:GITHUB_REF_NAME -DesktopRoot .agent/desktop -Unsigned
+      - name: Sign and verify APKs
+        shell: pwsh
+        env:
+          BK_RELEASE_P12_BASE64: ${{ secrets.BK_RELEASE_P12_BASE64 }}
+          BK_RELEASE_PASSWORD: ${{ secrets.BK_RELEASE_PASSWORD }}
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP 'betterkugou.p12'
+          try {
+            [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:BK_RELEASE_P12_BASE64))
+            $env:BK_RELEASE_P12_BASE64 = $null
+            ./sign-apks.ps1 -Tag $env:GITHUB_REF_NAME -Keystore $key
+          } finally {
+            if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-apks
+          path: outputs/${{ github.ref_name }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-apks
+          path: packages
+      - name: Publish as a prerelease
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --latest=false --title "BetterKuGou Android $GITHUB_REF_NAME" \
+            --notes-file "../docs/releases/$GITHUB_REF_NAME.md" *.apk SHA256SUMS.txt

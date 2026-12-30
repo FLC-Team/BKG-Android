@@ -1,0 +1,22 @@
+# App code bound repeatedly by LazyColumn. Compose supplies its own layout and scrolling rules.
+HPLcn/flc/bk/MusicListKt;->SongRow**(**)**
+HPLcn/flc/bk/MusicListKt;->CardRow**(**)**
+HPLcn/flc/bk/MusicListKt;->Cover**(**)**
+HPLcn/flc/bk/SongSwipeKt;->SwipeSongRow**(**)**
+HPLcn/flc/bk/SongTableKt;->SongNumber**(**)**
+HPLcn/flc/bk/SongTitleKt;->SongTitle**(**)**
+HPLcn/flc/bk/CatalogRowsKt;->CatalogSong**(**)**
+HPLcn/flc/bk/LocalArtworkKt;->playerCoverData**(**)**
+HPLcn/flc/bk/ScrollRevealKt;->scrollReveal**(**)**
+HPLcn/flc/bk/ScrollEntrance**->**(**)**
+HPLcn/flc/bk/SettingsSurfaceKt;->SettingsPanel**(**)**
+HPLcn/flc/bk/HomeSectionsKt;->HomeSongRow**(**)**
+HPLcn/flc/bk/player/QueueSongKt;->QueueSong**(**)**
+HPLcn/flc/bk/player/QueueGesturesKt;->QueueGestureRow**(**)**
+# First cover-to-lyrics transition mounts and measures several rows at once.
+HPLcn/flc/bk/player/CoverLyricsTransitionKt;->CoverLyricsTransition**(**)**
+HPLcn/flc/bk/lyrics/LyricPaneKt;->TimedLyrics**(**)**
+HPLcn/flc/bk/lyrics/LyricPaneKt;->LyricList**(**)**
+HPLcn/flc/bk/lyrics/LyricPaneKt;->LyricRow**(**)**
+HPLcn/flc/bk/lyrics/LyricMotionKt;->lyricDepthLayer**(**)**
+HPLcn/flc/bk/lyrics/LyricMotionKt;->lyricGlyphs**(**)**

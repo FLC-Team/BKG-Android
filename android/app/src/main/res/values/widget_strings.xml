@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_name">BetterKuGou</string>
+    <string name="widget_open">打开播放器</string>
+    <string name="widget_previous">上一首</string>
+    <string name="widget_next">下一首</string>
+    <string name="widget_play">播放</string>
+    <string name="widget_pause">暂停</string>
+    <string name="widget_cancel_resume">取消自动恢复</string>
+    <string name="widget_interrupted">音频中断，稍后自动恢复</string>
+    <string name="widget_local">本地音乐</string>
+    <string name="widget_artist_unknown">未知歌手</string>
+</resources>

@@ -1,0 +1,37 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:id="@+id/widget_controls"
+    android:orientation="horizontal"
+    android:visibility="gone">
+    <ImageButton
+        android:id="@+id/widget_previous"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_previous"
+        android:scaleType="center"
+        android:src="@drawable/bk_previous"
+        android:tint="#FFFFFF" />
+    <ImageButton
+        android:id="@+id/widget_toggle"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_play"
+        android:scaleType="center"
+        android:src="@drawable/bk_play"
+        android:tint="#93BAFF" />
+    <ImageButton
+        android:id="@+id/widget_next"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_next"
+        android:scaleType="center"
+        android:src="@drawable/bk_next"
+        android:tint="#FFFFFF" />
+</LinearLayout>
